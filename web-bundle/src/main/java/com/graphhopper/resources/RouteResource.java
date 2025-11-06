@@ -27,6 +27,9 @@ import com.graphhopper.http.GHRequestTransformer;
 import com.graphhopper.http.ProfileResolver;
 import com.graphhopper.jackson.MultiException;
 import com.graphhopper.jackson.ResponsePathSerializer;
+import com.graphhopper.routing.ev.State;
+import com.graphhopper.routing.util.AreaIndex;
+import com.graphhopper.routing.util.CustomArea;
 import com.graphhopper.util.*;
 import com.graphhopper.util.shapes.GHPoint;
 import io.dropwizard.jersey.params.AbstractParam;
@@ -46,6 +49,7 @@ import java.util.Map;
 import static com.graphhopper.util.Parameters.Details.PATH_DETAILS;
 import static com.graphhopper.util.Parameters.Routing.*;
 import static java.util.stream.Collectors.toList;
+import static com.graphhopper.util.GHUtility.readCountries;
 
 /**
  * Resource to use GraphHopper in a remote client application like mobile or browser. Note: If type
@@ -66,9 +70,11 @@ public class RouteResource {
     private final Boolean hasElevation;
     private final String osmDate;
     private final List<String> snapPreventionsDefault;
+    private final AreaIndex<CustomArea> countryIndex;
 
     @Inject
-    public RouteResource(GraphHopperConfig config, GraphHopper graphHopper, ProfileResolver profileResolver, GHRequestTransformer ghRequestTransformer, @Named("hasElevation") Boolean hasElevation) {
+    public RouteResource(GraphHopperConfig config, GraphHopper graphHopper, ProfileResolver profileResolver, 
+                       GHRequestTransformer ghRequestTransformer, @Named("hasElevation") Boolean hasElevation) {
         this.config = config;
         this.graphHopper = graphHopper;
         this.profileResolver = profileResolver;
@@ -77,6 +83,8 @@ public class RouteResource {
         this.osmDate = graphHopper.getProperties().getAll().get("datareader.data.date");
         this.snapPreventionsDefault = Arrays.stream(config.getString("routing.snap_preventions_default", "")
                 .split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+        List<CustomArea> customAreas = readCountries();
+        this.countryIndex = new AreaIndex<>(customAreas);
     }
 
     @GET
@@ -112,6 +120,9 @@ public class RouteResource {
         instructions = writeGPX || instructions;
         if (enableElevation && !hasElevation)
             throw new IllegalArgumentException("Elevation not supported!");
+
+        // Проверка на принадлежность всех точек к России
+        validatePointsInRussia(points);
 
         GHRequest request = new GHRequest();
         initHints(request.getHints(), uriInfo.getQueryParameters());
@@ -191,6 +202,9 @@ public class RouteResource {
         StopWatch sw = new StopWatch().start();
         request = ghRequestTransformer.transformRequest(request);
 
+        // Проверка на принадлежность всех точек к России
+        validatePointsInRussia(request.getPoints());
+
         if (Helper.isEmpty(request.getProfile()) && request.getCustomModel() != null)
             // throw a dedicated exception here, otherwise a missing profile is still caught in Router
             throw new IllegalArgumentException("The 'profile' parameter is required when you use the `custom_model` parameter");
@@ -227,6 +241,31 @@ public class RouteResource {
                     header("X-GH-Took", "" + Math.round(took)).
                     type(MediaType.APPLICATION_JSON).
                     build();
+        }
+    }
+
+    /**
+     * Проверяет, что все точки маршрута находятся на территории России.
+     * Если хотя бы одна точка не в России, возвращает ошибку 500.
+     */
+    private void validatePointsInRussia(List<GHPoint> points) {
+        for (GHPoint point : points) {
+            List<CustomArea> areas = countryIndex.query(point.getLat(), point.getLon());
+            boolean isInRussia = false;
+            
+            for (CustomArea area : areas) {
+                String countryCode = (String) area.getProperties().get(State.ISO_3166_2);
+                if ("RU".equals(countryCode)) {
+                    isInRussia = true;
+                    break;
+                }
+            }
+            
+            if (!isInRussia) {
+                logger.warn("Point " + point + " is not in Russia. Found countries: " + 
+                    areas.stream().map(area -> area.getProperties().get(State.ISO_3166_2)).toList());
+                throw new RuntimeException("Route points must be within Russia only. Point " + point + " is outside Russia.");
+            }
         }
     }
 

@@ -30,6 +30,8 @@ import com.graphhopper.isochrone.algorithm.Triangulator;
 import com.graphhopper.jackson.Jackson;
 import com.graphhopper.matching.MapMatching;
 import com.graphhopper.resources.*;
+import com.graphhopper.routing.util.AreaIndex;
+import com.graphhopper.routing.util.CustomArea;
 import com.graphhopper.routing.util.EncodingManager;
 import com.graphhopper.storage.BaseGraph;
 import com.graphhopper.storage.index.LocationIndex;
@@ -255,12 +257,12 @@ public class GraphHopperBundle implements ConfiguredBundle<GraphHopperBundleConf
         // b) there's no need to annotate the method with media type JSON for that.
         //
         // However, for places that throw IllegalArgumentException or MultiException,
-        // we DO need to use the media type JSON annotation, because
-        // those are agnostic to the media type (could be GPX!), so the server needs to know
+        // we DO need to use media type JSON annotation, because
+        // those are agnostic to media type (could be GPX!), so the server needs to know
         // that a JSON error response is supported. (See below.)
         environment.jersey().register(new GHJerseyViolationExceptionMapper());
 
-        // If the "?type=gpx" parameter is present, sets a corresponding media type header
+        // If "?type=gpx" parameter is present, sets a corresponding media type header
         environment.jersey().register(new TypeGPXFilter());
 
         // Together, these two take care that MultiExceptions thrown from RouteResource
@@ -292,6 +294,7 @@ public class GraphHopperBundle implements ConfiguredBundle<GraphHopperBundleConf
                 bindFactory(EncodingManagerFactory.class).to(EncodingManager.class);
                 bindFactory(BaseGraphFactory.class).to(BaseGraph.class);
                 bindFactory(GtfsStorageFactory.class).to(GtfsStorage.class);
+                bindFactory(CountryIndexFactory.class).to(AreaIndex.class).to(CustomArea.class);
             }
         });
 
@@ -302,7 +305,7 @@ public class GraphHopperBundle implements ConfiguredBundle<GraphHopperBundleConf
         environment.jersey().register(MapMatchingResource.class);
 
         if (configuration.getGraphHopperConfiguration().has("gtfs.file")) {
-            // These are pt-specific implementations of /route and /isochrone, but the same API.
+            // These are pt-specific implementations of /route and /isochrone, but same API.
             // We serve them under different paths (/route-pt and /isochrone-pt), and forward
             // requests for ?vehicle=pt there.
             environment.jersey().register(new AbstractBinder() {
