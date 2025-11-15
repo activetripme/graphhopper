@@ -27,29 +27,33 @@ import com.graphhopper.config.Profile;
 import com.graphhopper.util.PMap;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 /**
- * This class represents the global configuration for the GraphHopper class, which is typically configured via the
+ * This class represents the global configuration for GraphHopper class, which is typically configured via the
  * `config.yml` file. Certain fields are mapped to dedicated config objects to allow a hierarchical configuration and
  * to include lists. All other fields are mapped to a key-value (string-string) map. In the future we will start adding
- * the different configuration options as fields of this class including the default values.
+ * different configuration options as fields of this class including default values.
  */
 public class GraphHopperConfig {
     private List<Profile> profiles = new ArrayList<>();
     private List<CHProfile> chProfiles = new ArrayList<>();
     private List<LMProfile> lmProfiles = new ArrayList<>();
     private List<String> copyrights = new ArrayList<>();
+    private List<String> allowedCountries = new ArrayList<>();
     private final PMap map;
 
     public GraphHopperConfig() {
         this(new PMap());
         // This includes the required attribution for OpenStreetMap.
-        // Do not hesitate to  mention us and link us in your about page
+        // Do not hesitate to mention us and link us in your about page
         // https://support.graphhopper.com/support/search/solutions?term=attribution
         copyrights.add("GraphHopper");
         copyrights.add("OpenStreetMap contributors");
+        // Default allowed countries - only Russia
+        allowedCountries.add("RU");
     }
 
     public GraphHopperConfig(GraphHopperConfig otherConfig) {
@@ -58,6 +62,7 @@ public class GraphHopperConfig {
         otherConfig.chProfiles.forEach(p -> chProfiles.add(new CHProfile(p)));
         otherConfig.lmProfiles.forEach(p -> lmProfiles.add(new LMProfile(p)));
         copyrights.addAll(otherConfig.copyrights);
+        allowedCountries.addAll(otherConfig.allowedCountries);
     }
 
     public GraphHopperConfig(PMap pMap) {
@@ -102,6 +107,16 @@ public class GraphHopperConfig {
         this.copyrights = copyrights;
     }
 
+    public List<String> getAllowedCountries() {
+        return allowedCountries;
+    }
+
+    @JsonSetter(value = "allowed_countries", nulls = Nulls.AS_EMPTY)
+    public GraphHopperConfig setAllowedCountries(List<String> allowedCountries) {
+        this.allowedCountries = allowedCountries != null ? new ArrayList<>(allowedCountries) : new ArrayList<>();
+        return this;
+    }
+
     // We can add explicit configuration properties to GraphHopperConfig (for example to allow lists or nested objects),
     // everything else is stored in a HashMap
     @JsonAnySetter
@@ -136,6 +151,28 @@ public class GraphHopperConfig {
 
     public String getString(String key, String _default) {
         return map.getString(key, _default);
+    }
+
+    /**
+     * Get allowed countries as a comma-separated string for backward compatibility
+     */
+    public String getAllowedCountriesString() {
+        return String.join(",", allowedCountries);
+    }
+
+    /**
+     * Set allowed countries from a comma-separated string for backward compatibility
+     */
+    public void setAllowedCountriesString(String countriesString) {
+        if (countriesString != null && !countriesString.trim().isEmpty()) {
+            this.allowedCountries = Arrays.asList(countriesString.split(","))
+                    .stream()
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+        } else {
+            this.allowedCountries = new ArrayList<>();
+        }
     }
 
     public PMap asPMap() {

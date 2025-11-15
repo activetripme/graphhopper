@@ -45,6 +45,7 @@ import jakarta.ws.rs.core.*;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static com.graphhopper.util.Parameters.Details.PATH_DETAILS;
 import static com.graphhopper.util.Parameters.Routing.*;
@@ -71,6 +72,7 @@ public class RouteResource {
     private final String osmDate;
     private final List<String> snapPreventionsDefault;
     private final AreaIndex<CustomArea> countryIndex;
+    private final Set<String> allowedCountries;
 
     @Inject
     public RouteResource(GraphHopperConfig config, GraphHopper graphHopper, ProfileResolver profileResolver, 
@@ -85,6 +87,9 @@ public class RouteResource {
                 .split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
         List<CustomArea> customAreas = readCountries();
         this.countryIndex = new AreaIndex<>(customAreas);
+        this.allowedCountries = Set.copyOf(config.getAllowedCountries());
+        
+        logger.info("Route restrictions enabled for countries: {}", allowedCountries);
     }
 
     @GET
@@ -121,8 +126,12 @@ public class RouteResource {
         if (enableElevation && !hasElevation)
             throw new IllegalArgumentException("Elevation not supported!");
 
-        // Проверка на принадлежность всех точек к России
-        validatePointsInRussia(points);
+        // Проверка на принадлежность всех точек к разрешенным странам
+        if (!validatePointsInAllowedCountries(points)) {
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity("Route points must be within allowed countries only. Allowed countries: " + allowedCountries)
+                    .build();
+        }
 
         GHRequest request = new GHRequest();
         initHints(request.getHints(), uriInfo.getQueryParameters());
@@ -202,8 +211,12 @@ public class RouteResource {
         StopWatch sw = new StopWatch().start();
         request = ghRequestTransformer.transformRequest(request);
 
-        // Проверка на принадлежность всех точек к России
-        validatePointsInRussia(request.getPoints());
+        // Проверка на принадлежность всех точек к разрешенным странам
+        if (!validatePointsInAllowedCountries(request.getPoints())) {
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity("Route points must be within allowed countries only. Allowed countries: " + allowedCountries)
+                    .build();
+        }
 
         if (Helper.isEmpty(request.getProfile()) && request.getCustomModel() != null)
             // throw a dedicated exception here, otherwise a missing profile is still caught in Router
@@ -245,28 +258,35 @@ public class RouteResource {
     }
 
     /**
-     * Проверяет, что все точки маршрута находятся на территории России.
-     * Если хотя бы одна точка не в России, возвращает ошибку 500.
+     * Проверяет, что все точки маршрута находятся в разрешенных странах.
+     * Возвращает true если все точки в разрешенных странах, иначе false.
      */
-    private void validatePointsInRussia(List<GHPoint> points) {
+    private boolean validatePointsInAllowedCountries(List<GHPoint> points) {
+        if (allowedCountries.isEmpty()) {
+            logger.warn("No country restrictions configured - allowing all countries");
+            return true;
+        }
+
         for (GHPoint point : points) {
             List<CustomArea> areas = countryIndex.query(point.getLat(), point.getLon());
-            boolean isInRussia = false;
+            boolean isInAllowedCountry = false;
             
             for (CustomArea area : areas) {
                 String countryCode = (String) area.getProperties().get(State.ISO_3166_2);
-                if ("RU".equals(countryCode)) {
-                    isInRussia = true;
+                if (countryCode != null && allowedCountries.contains(countryCode)) {
+                    isInAllowedCountry = true;
                     break;
                 }
             }
             
-            if (!isInRussia) {
-                logger.warn("Point " + point + " is not in Russia. Found countries: " + 
-                    areas.stream().map(area -> area.getProperties().get(State.ISO_3166_2)).toList());
-                throw new RuntimeException("Route points must be within Russia only. Point " + point + " is outside Russia.");
+            if (!isInAllowedCountry) {
+                logger.warn("Point " + point + " is not in allowed countries. Found countries: " + 
+                    areas.stream().map(area -> area.getProperties().get(State.ISO_3166_2)).toList() + 
+                    ", allowed countries: " + allowedCountries);
+                return false;
             }
         }
+        return true; // Все точки в разрешенных странах
     }
 
     public static void removeLegacyParameters(PMap hints) {
