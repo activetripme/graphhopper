@@ -198,11 +198,13 @@ public class QueryRoutingCHGraph implements RoutingCHGraph {
                     if (iter.isShortcut()) {
                         virtualEdges.add(new VirtualCHEdgeIteratorState(iter.getEdge(), NO_EDGE,
                                 iter.getBaseNode(), iter.getAdjNode(), iter.getOrigEdgeKeyFirst(), iter.getOrigEdgeKeyLast(),
-                                iter.getSkippedEdge1(), iter.getSkippedEdge2(), iter.getWeight(false), iter.getWeight(true)));
+                                iter.getSkippedEdge1(), iter.getSkippedEdge2(), iter.getWeight(false), iter.getWeight(true),
+                                iter.getDistance()));
                     } else if (!edgeChanges.getRemovedEdges().contains(iter.getOrigEdge())) {
                         virtualEdges.add(new VirtualCHEdgeIteratorState(iter.getEdge(), iter.getOrigEdge(),
                                 iter.getBaseNode(), iter.getAdjNode(), iter.getOrigEdgeKeyFirst(), iter.getOrigEdgeKeyLast(),
-                                NO_EDGE, NO_EDGE, iter.getWeight(false), iter.getWeight(true)));
+                                NO_EDGE, NO_EDGE, iter.getWeight(false), iter.getWeight(true),
+                                iter.getDistance()));
                     }
                 }
                 virtualEdgesAtRealNodes.put(node, virtualEdges);
@@ -232,8 +234,9 @@ public class QueryRoutingCHGraph implements RoutingCHGraph {
     private VirtualCHEdgeIteratorState buildVirtualCHEdgeState(EdgeIteratorState edgeState, int edgeID) {
         double fwdWeight = weighting.calcEdgeWeight(edgeState, false);
         double bwdWeight = weighting.calcEdgeWeight(edgeState, true);
+        double distance = edgeState.getDistance();
         return new VirtualCHEdgeIteratorState(edgeID, edgeState.getEdge(), edgeState.getBaseNode(), edgeState.getAdjNode(),
-                edgeState.getEdgeKey(), edgeState.getEdgeKey(), NO_EDGE, NO_EDGE, fwdWeight, bwdWeight);
+                edgeState.getEdgeKey(), edgeState.getEdgeKey(), NO_EDGE, NO_EDGE, fwdWeight, bwdWeight, distance);
     }
 
     private int shiftVirtualEdgeIDForCH(int edge) {
@@ -263,8 +266,9 @@ public class QueryRoutingCHGraph implements RoutingCHGraph {
         private final int skippedEdge2;
         private final double weightFwd;
         private final double weightBwd;
+        private final double distance;
 
-        public VirtualCHEdgeIteratorState(int edge, int origEdge, int baseNode, int adjNode, int origEdgeKeyFirst, int origEdgeKeyLast, int skippedEdge1, int skippedEdge2, double weightFwd, double weightBwd) {
+        public VirtualCHEdgeIteratorState(int edge, int origEdge, int baseNode, int adjNode, int origEdgeKeyFirst, int origEdgeKeyLast, int skippedEdge1, int skippedEdge2, double weightFwd, double weightBwd, double distance) {
             this.edge = edge;
             this.origEdge = origEdge;
             this.baseNode = baseNode;
@@ -275,6 +279,11 @@ public class QueryRoutingCHGraph implements RoutingCHGraph {
             this.skippedEdge2 = skippedEdge2;
             this.weightFwd = weightFwd;
             this.weightBwd = weightBwd;
+            this.distance = distance;
+        }
+
+        public VirtualCHEdgeIteratorState(int edge, int origEdge, int baseNode, int adjNode, int origEdgeKeyFirst, int origEdgeKeyLast, int skippedEdge1, int skippedEdge2, double weightFwd, double weightBwd) {
+            this(edge, origEdge, baseNode, adjNode, origEdgeKeyFirst, origEdgeKeyLast, skippedEdge1, skippedEdge2, weightFwd, weightBwd, weightFwd);
         }
 
         @Override
@@ -324,6 +333,17 @@ public class QueryRoutingCHGraph implements RoutingCHGraph {
 
         @Override
         public double getWeight(boolean reverse) {
+            return reverse ? weightBwd : weightFwd;
+        }
+
+        @Override
+        public double getDistance() {
+            return distance;
+        }
+
+        @Override
+        public double getTime(boolean reverse) {
+            // For virtual edges, weight is in seconds for time-based weighting
             return reverse ? weightBwd : weightFwd;
         }
 
@@ -401,6 +421,16 @@ public class QueryRoutingCHGraph implements RoutingCHGraph {
         @Override
         public double getWeight(boolean reverse) {
             return getCurrent().getWeight(reverse);
+        }
+
+        @Override
+        public double getDistance() {
+            return getCurrent().getDistance();
+        }
+
+        @Override
+        public double getTime(boolean reverse) {
+            return getCurrent().getTime(reverse);
         }
 
         @Override

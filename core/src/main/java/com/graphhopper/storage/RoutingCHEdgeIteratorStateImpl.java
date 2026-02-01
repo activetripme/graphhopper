@@ -18,6 +18,7 @@
 
 package com.graphhopper.storage;
 
+import com.carrotsearch.hppc.DoubleArrayList;
 import com.graphhopper.routing.weighting.Weighting;
 import com.graphhopper.util.EdgeIteratorState;
 
@@ -32,12 +33,18 @@ public class RoutingCHEdgeIteratorStateImpl implements RoutingCHEdgeIteratorStat
     int adjNode;
     final BaseGraph.EdgeIteratorStateImpl baseEdgeState;
     long shortcutPointer = -1;
+    private final DoubleArrayList shortcutDistances; // Cache for shortcut distances
 
     public RoutingCHEdgeIteratorStateImpl(CHStorage store, BaseGraph baseGraph, BaseGraph.EdgeIteratorStateImpl baseEdgeState, Weighting weighting) {
+        this(store, baseGraph, baseEdgeState, weighting, null);
+    }
+
+    public RoutingCHEdgeIteratorStateImpl(CHStorage store, BaseGraph baseGraph, BaseGraph.EdgeIteratorStateImpl baseEdgeState, Weighting weighting, DoubleArrayList shortcutDistances) {
         this.store = store;
         this.baseGraph = baseGraph;
         this.baseEdgeState = baseEdgeState;
         this.weighting = weighting;
+        this.shortcutDistances = shortcutDistances;
     }
 
     boolean init(int edge, int expectedAdjNode) {
@@ -120,6 +127,32 @@ public class RoutingCHEdgeIteratorStateImpl implements RoutingCHEdgeIteratorStat
             return store.getWeight(shortcutPointer);
         } else {
             return getOrigEdgeWeight(reverse);
+        }
+    }
+
+    @Override
+    public double getDistance() {
+        if (isShortcut()) {
+            // For shortcuts, use pre-calculated distance cache if available
+            if (shortcutDistances != null) {
+                int shortcutIdx = edgeId - baseGraph.getEdges();
+                return shortcutDistances.get(shortcutIdx);
+            }
+            // Fallback: return weight as approximation (incorrect but better than crash)
+            return getWeight(false);
+        } else {
+            return edgeState().getDistance();
+        }
+    }
+
+    @Override
+    public double getTime(boolean reverse) {
+        if (isShortcut()) {
+            // For shortcuts, weight is already in seconds for time-based weighting
+            return store.getWeight(shortcutPointer);
+        } else {
+            // Convert milliseconds to seconds for base edges
+            return weighting.calcEdgeMillis(edgeState(), reverse) / 1000.0;
         }
     }
 

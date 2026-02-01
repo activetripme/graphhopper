@@ -68,4 +68,16 @@ public interface RoutingCHEdgeIteratorState {
 
     double getWeight(boolean reverse);
 
+    /**
+     * Returns the distance of the edge.
+     */
+    double getDistance();
+
+    /**
+     * Returns the time in seconds for this edge.
+     *
+     * @param reverse if true we calculate the time in reverse direction
+     */
+    double getTime(boolean reverse);
+
 }

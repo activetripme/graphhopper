@@ -32,6 +32,9 @@ import com.graphhopper.reader.osm.OSMReader;
 import com.graphhopper.reader.osm.RestrictionTagParser;
 import com.graphhopper.routing.*;
 import com.graphhopper.routing.ch.CHPreparationHandler;
+import com.graphhopper.routing.matrix.GHMatrixRequest;
+import com.graphhopper.routing.matrix.GHMatrixResponse;
+import com.graphhopper.routing.matrix.RouterMatrix;
 import com.graphhopper.routing.ch.PrepareContractionHierarchies;
 import com.graphhopper.routing.ev.*;
 import com.graphhopper.routing.lm.LMConfig;
@@ -1695,5 +1698,30 @@ public class GraphHopper {
             customModel.addAreas(globalAreas);
         }
         return newProfiles;
+    }
+
+    public GHMatrixResponse matrix(GHMatrixRequest request) {
+        return createMatrixRouter().matrix(request);
+    }
+
+    private RouterMatrix createMatrixRouter() {
+        if (baseGraph == null || !fullyLoaded)
+
+            throw new IllegalStateException("Do a successful call to load or importOrLoad before routing");
+        if (baseGraph.isClosed())
+            throw new IllegalStateException("You need to create a new GraphHopper instance as it is already closed");
+        if (locationIndex == null)
+            throw new IllegalStateException("Location index not initialized");
+
+        return doCreateMatrixRouter(baseGraph,encodingManager, locationIndex, profilesByName, pathBuilderFactory,
+                trMap, routerConfig, createWeightingFactory(), chGraphs, landmarks);
+    }
+
+    private RouterMatrix doCreateMatrixRouter(BaseGraph baseGraph, EncodingManager encodingManager, LocationIndex locationIndex, Map<String, Profile> profilesByName,
+                                              PathDetailsBuilderFactory pathBuilderFactory, TranslationMap trMap, RouterConfig routerConfig,
+                                              WeightingFactory weightingFactory, Map<String, RoutingCHGraph> chGraphs, Map<String, LandmarkStorage> landmarks) {
+        return new RouterMatrix(baseGraph, encodingManager, locationIndex, profilesByName, pathBuilderFactory,
+                trMap, routerConfig, weightingFactory, chGraphs, landmarks
+        );
     }
 }

@@ -32,8 +32,11 @@ import com.graphhopper.jackson.Gpx;
 import com.graphhopper.jackson.Jackson;
 import com.graphhopper.jackson.ResponsePathSerializer;
 import com.graphhopper.matching.*;
+import com.graphhopper.routing.util.AreaIndex;
+import com.graphhopper.routing.util.CustomArea;
 import com.graphhopper.storage.index.LocationIndexTree;
 import com.graphhopper.util.*;
+import com.graphhopper.util.shapes.GHPoint;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,6 +52,7 @@ import java.util.*;
 import static com.graphhopper.resources.RouteResource.removeLegacyParameters;
 import static com.graphhopper.util.Parameters.Details.PATH_DETAILS;
 import static com.graphhopper.util.Parameters.Routing.*;
+import static com.graphhopper.util.GHUtility.readCountries;
 
 /**
  * Resource to use map matching of GraphHopper in a remote client application.
@@ -71,6 +75,8 @@ public class MapMatchingResource {
     private final MapMatchingRouterFactory mapMatchingRouterFactory;
     private final ObjectMapper objectMapper = Jackson.newObjectMapper();
     private final String osmDate;
+    private final AreaIndex<CustomArea> countryIndex;
+    private final Set<String> allowedCountries;
 
     @Inject
     public MapMatchingResource(GraphHopperConfig config, GraphHopper graphHopper, ProfileResolver profileResolver, TranslationMap trMap, MapMatchingRouterFactory mapMatchingRouterFactory) {
@@ -80,6 +86,11 @@ public class MapMatchingResource {
         this.trMap = trMap;
         this.mapMatchingRouterFactory = mapMatchingRouterFactory;
         this.osmDate = graphHopper.getProperties().getAll().get("datareader.data.date");
+        List<CustomArea> customAreas = readCountries();
+        this.countryIndex = new AreaIndex<>(customAreas);
+        this.allowedCountries = Set.copyOf(config.getAllowedCountries());
+
+        logger.info("MapMatching restrictions enabled for countries: {}", allowedCountries);
     }
 
     @POST
@@ -126,10 +137,23 @@ public class MapMatchingResource {
         hints.putObject("profile", profile);
         removeLegacyParameters(hints);
 
+        // Extract points from GPX for country validation
+        List<Observation> measurements = GpxConversions.getEntries(gpx.trk.get(0));
+        List<GHPoint> points = new ArrayList<>();
+        for (Observation obs : measurements) {
+            points.add(obs.getPoint());
+        }
+
+        // Validate all points are in allowed countries
+        if (!validatePointsInAllowedCountries(points)) {
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                    .entity("Map matching points must be within allowed countries only. Allowed countries: " + allowedCountries)
+                    .build();
+        }
+
         MapMatching matching = new MapMatching(graphHopper.getBaseGraph(), (LocationIndexTree) graphHopper.getLocationIndex(), mapMatchingRouterFactory.createMapMatchingRouter(hints));
         matching.setMeasurementErrorSigma(gpsAccuracy);
 
-        List<Observation> measurements = GpxConversions.getEntries(gpx.trk.get(0));
         MatchResult matchResult = matching.match(measurements);
 
         sw.stop();
@@ -191,6 +215,38 @@ public class MapMatchingResource {
                         build();
             }
         }
+    }
+
+    /**
+     * Validates that all points are within allowed countries.
+     * Returns true if all points are in allowed countries, otherwise false.
+     */
+    private boolean validatePointsInAllowedCountries(List<GHPoint> points) {
+        if (allowedCountries.isEmpty()) {
+            logger.warn("No country restrictions configured - allowing all countries");
+            return true;
+        }
+
+        for (GHPoint point : points) {
+            List<CustomArea> areas = countryIndex.query(point.getLat(), point.getLon());
+            boolean isInAllowedCountry = false;
+
+            for (CustomArea area : areas) {
+                String countryCode = (String) area.getProperties().get(com.graphhopper.routing.ev.State.ISO_3166_2);
+                if (countryCode != null && allowedCountries.contains(countryCode)) {
+                    isInAllowedCountry = true;
+                    break;
+                }
+            }
+
+            if (!isInAllowedCountry) {
+                logger.warn("Point " + point + " is not in allowed countries. Found countries: " +
+                    areas.stream().map(area -> area.getProperties().get(com.graphhopper.routing.ev.State.ISO_3166_2)).toList() +
+                    ", allowed countries: " + allowedCountries);
+                return false;
+            }
+        }
+        return true;
     }
 
     public static JsonNode convertToTree(MatchResult result, boolean elevation, boolean pointsEncoded, double pointsEncodedMultiplier) {

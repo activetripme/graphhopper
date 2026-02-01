@@ -18,6 +18,7 @@
 
 package com.graphhopper.storage;
 
+import com.carrotsearch.hppc.DoubleArrayList;
 import com.graphhopper.routing.util.EdgeFilter;
 import com.graphhopper.routing.weighting.Weighting;
 import com.graphhopper.util.EdgeIterator;
@@ -29,16 +30,16 @@ public class RoutingCHEdgeIteratorImpl extends RoutingCHEdgeIteratorStateImpl im
     private final boolean incoming;
     private int nextEdgeId;
 
-    public static RoutingCHEdgeIteratorImpl outEdges(CHStorage chStore, BaseGraph baseGraph, Weighting weighting) {
-        return new RoutingCHEdgeIteratorImpl(chStore, baseGraph, weighting, true, false);
+    public static RoutingCHEdgeIteratorImpl outEdges(CHStorage chStore, BaseGraph baseGraph, Weighting weighting, DoubleArrayList shortcutDistances) {
+        return new RoutingCHEdgeIteratorImpl(chStore, baseGraph, weighting, true, false, shortcutDistances);
     }
 
-    public static RoutingCHEdgeIteratorImpl inEdges(CHStorage chStore, BaseGraph baseGraph, Weighting weighting) {
-        return new RoutingCHEdgeIteratorImpl(chStore, baseGraph, weighting, false, true);
+    public static RoutingCHEdgeIteratorImpl inEdges(CHStorage chStore, BaseGraph baseGraph, Weighting weighting, DoubleArrayList shortcutDistances) {
+        return new RoutingCHEdgeIteratorImpl(chStore, baseGraph, weighting, false, true, shortcutDistances);
     }
 
-    public RoutingCHEdgeIteratorImpl(CHStorage chStore, BaseGraph baseGraph, Weighting weighting, boolean outgoing, boolean incoming) {
-        super(chStore, baseGraph, new BaseGraph.EdgeIteratorImpl(baseGraph, EdgeFilter.ALL_EDGES), weighting);
+    public RoutingCHEdgeIteratorImpl(CHStorage chStore, BaseGraph baseGraph, Weighting weighting, boolean outgoing, boolean incoming, DoubleArrayList shortcutDistances) {
+        super(chStore, baseGraph, new BaseGraph.EdgeIteratorImpl(baseGraph, EdgeFilter.ALL_EDGES), weighting, shortcutDistances);
         this.baseIterator = (BaseGraph.EdgeIteratorImpl) super.baseEdgeState;
         this.outgoing = outgoing;
         this.incoming = incoming;
