@@ -160,7 +160,7 @@ public abstract class BikeCommonAverageSpeedParser extends AbstractAverageSpeedP
                 case "track": // assume bicycle=yes even if no bicycle tag
                     bikeAllowed = bikeAllowed || !way.hasTag("bicycle");
 
-                case "path", "bridleway":
+                case "path", "bridleway", "raceway":
                     if (surfaceSpeed != null)
                         speed = Math.max(speed, bikeAllowed ? surfaceSpeed : surfaceSpeed * 0.7);
                     else if (isRacingBike)
