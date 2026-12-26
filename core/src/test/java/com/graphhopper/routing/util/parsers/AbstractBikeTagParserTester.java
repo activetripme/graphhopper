@@ -528,6 +528,28 @@ public abstract class AbstractBikeTagParserTester {
     }
 
     @Test
+    public void testRollerSkiRaceway() {
+        ReaderWay way = new ReaderWay(1);
+        way.setTag("highway", "raceway");
+        way.setTag("roller_ski", "designated");
+        way.setTag("surface", "asphalt");
+        way.setTag("oneway", "yes");
+        assertTrue(accessParser.getAccess(way).canSkip());
+
+        way.setTag("access", "yes");
+        assertTrue(accessParser.getAccess(way).canSkip());
+        way.setTag("bicycle", "no");
+        assertTrue(accessParser.getAccess(way).canSkip());
+
+        way.setTag("bicycle", "yes");
+        EdgeIntAccess flags = ArrayEdgeIntAccess.createFromBytes(encodingManager.getBytesForFlags());
+        osmParsers.handleWayTags(0, flags, way, osmParsers.createRelationFlags());
+        assertTrue(accessEnc.getBool(false, 0, flags));
+        assertFalse(accessEnc.getBool(true, 0, flags));
+        assertTrue(avgSpeedEnc.getDecimal(false, 0, flags) > BikeCommonAverageSpeedParser.PUSHING_SECTION_SPEED);
+    }
+
+    @Test
     public void testOneway() {
         ReaderWay way = new ReaderWay(1);
         way.setTag("highway", "tertiary");

@@ -68,7 +68,9 @@ public abstract class BikeCommonAccessParser extends AbstractAccessParser implem
             return WayAccess.CAN_SKIP;
         }
 
-        if (!allowedHighways.contains(highwayValue))
+        // A roller ski circuit can be a raceway shared with cyclists. Require explicit bicycle access.
+        boolean bikeRaceway = "raceway".equals(highwayValue) && way.hasTag("bicycle", INTENDED);
+        if (!allowedHighways.contains(highwayValue) && !bikeRaceway)
             return WayAccess.CAN_SKIP;
 
         // use the way for pushing
